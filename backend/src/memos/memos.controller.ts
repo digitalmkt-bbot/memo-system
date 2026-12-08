@@ -7,7 +7,7 @@ import { Response } from 'express';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { MemosService } from './memos.service';
 import { PdfService } from './pdf.service';
-import { ActionDto, CreateMemoDto, ForwardDto, SettleDto, SubstituteDto, UpdateMemoDto } from './dto/memo.dto';
+import { ActionDto, BulkApproveDto, CreateMemoDto, ForwardDto, ReviewDto, SettleDto, SubstituteDto, UpdateMemoDto } from './dto/memo.dto';
 
 @Controller('memos')
 @UseGuards(JwtAuthGuard)
@@ -35,8 +35,14 @@ export class MemosController {
   @Post(':id/submit')
   submit(@Req() req: any, @Param('id', ParseIntPipe) id: number, @Body() dto: ActionDto) { return this.svc.submit(req.user, id, dto?.approverId); }
 
+  @Post('bulk-approve')
+  bulkApprove(@Req() req: any, @Body() dto: BulkApproveDto) { return this.svc.bulkApprove(req.user, dto.ids, dto.comment); }
+
   @Post(':id/approve')
   approve(@Req() req: any, @Param('id', ParseIntPipe) id: number, @Body() dto: ActionDto) { return this.svc.approve(req.user, id, dto.comment, dto.next, dto.excludedItemIds); }
+
+  @Post(':id/review')
+  review(@Req() req: any, @Param('id', ParseIntPipe) id: number, @Body() dto: ReviewDto) { return this.svc.setReviewed(req.user, id, dto.reviewed); }
 
   @Post(':id/reject')
   reject(@Req() req: any, @Param('id', ParseIntPipe) id: number, @Body() dto: ActionDto) { return this.svc.reject(req.user, id, dto.comment); }

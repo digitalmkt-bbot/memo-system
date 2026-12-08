@@ -8,7 +8,7 @@ import { MailService } from '../mail/mail.service';
 import { PdfService } from './pdf.service';
 
 const INCLUDE = {
-  creator: { select: { name: true, role: true } },
+  creator: { select: { name: true, role: true, email: true } },
   department: { select: { code: true, name: true } },
   company: { select: { code: true, name: true } },
   currentApprover: { select: { name: true, role: true } },
@@ -60,6 +60,9 @@ export class MemosService {
       companyName: company?.name ?? null,
       currentApproverName: currentApprover?.name ?? null,
       currentApproverRole: currentApprover?.role ?? null,
+      // Eligible for the "ตรวจแล้วโดยปวีณา" review box? Yes for every memo except the
+      // MD-direct ones (created by digital.mkt / asst_marcom / bd).
+      reviewEligible: !this.DIRECT_MD_EMAILS.includes(String(creator?.email ?? '').toLowerCase()),
       // Owner is now an EQUAL co-approver with the MD (approves via the normal flow
       // at the executive step), not a separate post-approval signer — so the old
       // owner-sign-off button is disabled.
@@ -154,6 +157,29 @@ export class MemosService {
   // MD/Owner may view such a memo and its full history, but get NO approve button.
   private readonly EXCLUSIVE_APPROVER_EMAIL = 'rm@loveandaman.com';
   private exclusiveApproverIdCache: number | null = null;
+
+  // Creators whose memos are signed off directly by the MD. Such memos are NOT
+  // shown to นางสาวปวีณา (marcom@) and carry NO "ตรวจแล้วโดยปวีณา" checkbox.
+  private readonly DIRECT_MD_EMAILS = ['digital.mkt@loveandaman.com', 'asst_marcom@loveandaman.com', 'bd@loveandaman.com'];
+  // นางสาวปวีณา ฤทธยานนท์ (marcom@) may VIEW every memo (except the MD-direct ones
+  // above) and tick a "ตรวจแล้วโดยปวีณา" box on each.
+  private readonly MARCOM_EMAIL = 'marcom@loveandaman.com';
+  private marcomIdCache: number | null | undefined = undefined;
+  private async getMarcomId(): Promise<number | null> {
+    if (this.marcomIdCache !== undefined) return this.marcomIdCache ?? null;
+    const u = await this.prisma.user.findUnique({ where: { email: this.MARCOM_EMAIL }, select: { id: true } });
+    const id = u?.id ?? null;
+    this.marcomIdCache = id;
+    return id;
+  }
+  private mdCreatorIdsCache: number[] | null = null;
+  private async getMdDirectCreatorIds(): Promise<number[]> {
+    if (this.mdCreatorIdsCache) return this.mdCreatorIdsCache;
+    const us = await this.prisma.user.findMany({ where: { email: { in: this.DIRECT_MD_EMAILS } }, select: { id: true } });
+    const ids = us.map((u) => u.id);
+    this.mdCreatorIdsCache = ids;
+    return ids;
+  }
   private async getExclusiveApproverId(): Promise<number | null> {
     if (this.exclusiveApproverIdCache != null) return this.exclusiveApproverIdCache;
     const u = await this.prisma.user.findUnique({ where: { email: this.EXCLUSIVE_APPROVER_EMAIL }, select: { id: true } });
@@ -212,6 +238,15 @@ export class MemosService {
    */
   private async visibilityScope(user: JwtUser): Promise<any> {
     if (['admin', 'executive', 'hrm', 'md', 'fc', 'owner'].includes(user.role)) return {};
+    // นางสาวปวีณา (marcom@) sees EVERY memo except the MD-direct ones, plus her own drafts.
+    const marcomId = await this.getMarcomId();
+    if (marcomId && user.id === marcomId) {
+      const mdCreators = await this.getMdDirectCreatorIds();
+      return {
+        ...(mdCreators.length ? { NOT: { createdBy: { in: mdCreators } } } : {}),
+        OR: [{ status: { not: 'draft' } }, { createdBy: user.id }],
+      };
+    }
     const allowed = await this.allowedDeptIdsFor(user.id);
     if (allowed && allowed.length) {
       return {
@@ -271,9 +306,13 @@ export class MemosService {
     if (!memo) throw new NotFoundException('Memo not found');
 
     const allowedDepts = await this.allowedDeptIdsFor(user.id);
+    const marcomId = await this.getMarcomId();
+    const marcomMdCreators = marcomId && user.id === marcomId ? await this.getMdDirectCreatorIds() : [];
     let participant =
       memo.createdBy === user.id || memo.currentApproverId === user.id ||
       ['admin', 'executive', 'hrm', 'md', 'fc', 'owner'].includes(user.role) ||
+      (!!marcomId && user.id === marcomId && !marcomMdCreators.includes(memo.createdBy) &&
+        (memo.status !== 'draft' || memo.createdBy === user.id)) ||
       (!!allowedDepts && allowedDepts.includes(memo.departmentId) &&
         (memo.status !== 'draft' || memo.createdBy === user.id)) ||
       (['manager', 'staff'].includes(user.role) &&
@@ -297,11 +336,15 @@ export class MemosService {
     const audit = await this.prisma.auditLog.findMany({ where: { memoId: id }, orderBy: { createdAt: 'asc' } });
 
     const exId = await this.getExclusiveApproverId();
+    const shaped = this.shape(memo);
+    const isMarcom = marcomId != null && user.id === marcomId;
     return {
-      memo: this.shape(memo),
+      memo: shaped,
       approvals: approvals.map((a) => ({ ...a, approverName: a.approver.name, approverRole: a.approver.role })),
       audit,
       canApprove: this.canApprove(user, memo, exId),
+      // นางสาวปวีณา (or an admin) may tick the "ตรวจแล้วโดยปวีณา" box — but not on an MD-direct memo.
+      canReview: (user.role === 'admin' || isMarcom) && shaped.reviewEligible,
     };
   }
 
@@ -577,6 +620,15 @@ export class MemosService {
           : finalize();
       };
 
+      // After the department head (or HR) signs off, the memo normally CLOSES
+      // (ปิดงานได้เลย). Two cases still need the Owner's final sign-off: a BACKDATED
+      // request (เบิกย้อนหลัง), or a สำรองจ่าย (advance) whose total is over 2,000.
+      const execIfNeeded = async () => {
+        const total = await this.memoTotal(tx, id);
+        const needsOwner = !!(memo as any).backdated || ((memo as any).category === 'advance' && total > 2000);
+        return needsOwner ? await routeExec() : finalize();
+      };
+
       let data: any; let action = 'approved';
       if (exId != null && user.id === exId) {
         // นายอานนท์ (rm@) is the exclusive approver — his sign-off CLOSES the memo
@@ -588,27 +640,19 @@ export class MemosService {
         // MD and Owner are top authority (equal) — approving at ANY step finalizes.
         data = finalize(); action = `approved_${user.role}_final`;
       } else if (memo.status === 'pending_manager') {
-        // HR-approval categories (salary/allowance/fuel/island): after the dept
-        // head, route to HR; else amount-based.
+        // Department-head approval CLOSES the memo (ปิดงานได้เลย) — EXCEPT HR-type
+        // categories (salary/allowance/fuel/island) which go to HR first, and the
+        // backdated / advance-over-2,000 cases handled by execIfNeeded (→ Owner).
         if (this.HR_APPROVAL_CATS.includes((memo as any).category)) {
           const hr = (await this.pickByRole('hrm', memo.companyId, user.id)) ?? (await this.pickByRole('hrm', undefined, user.id));
           if (hr) { data = { status: 'pending_hrmd', currentApproverId: hr, reminderCount: 0, lastReminderAt: null, escalatedAt: null }; action = 'approved_manager_to_hr'; }
-          else { data = finalize(); action = 'approved_manager_final_no_hr'; }
+          else { data = await execIfNeeded(); action = data.status === 'pending_executive' ? 'approved_manager_to_exec' : 'approved_manager_final'; }
         } else {
-          // ≤ 1,000 finalize here; > 1,000 reach the executive step (MD/Owner).
-          const total = await this.memoTotal(tx, id);
-          if (total <= this.SMALL_MAX) { data = finalize(); action = 'approved_manager_final'; }
-          else { data = await routeExec(); action = data.status === 'pending_executive' ? 'approved_manager_to_exec' : 'approved_manager_final'; }
+          data = await execIfNeeded(); action = data.status === 'pending_executive' ? 'approved_manager_to_exec' : 'approved_manager_final';
         }
       } else if (memo.status === 'pending_hrmd') {
-        // HR approved. > 1,000 must also pass the executive step; ≤ 1,000 finalizes.
-        if (user.role === 'hrm') {
-          const total = await this.memoTotal(tx, id);
-          if (total > this.SMALL_MAX) { data = await routeExec(); action = data.status === 'pending_executive' ? 'approved_hr_to_exec' : 'approved_hrm_final'; }
-          else { data = finalize(); action = 'approved_hrm_final'; }
-        } else {
-          data = finalize(); action = `approved_${user.role}_final`;
-        }
+        // HR approved — close, unless it is a backdated request (→ Owner).
+        data = await execIfNeeded(); action = data.status === 'pending_executive' ? 'approved_hr_to_exec' : `approved_${user.role}_final`;
       } else {
         data = finalize(); action = 'approved_final';
       }
@@ -634,6 +678,41 @@ export class MemosService {
       } catch { /* noop */ }
     })();
     return result;
+  }
+
+  /** นางสาวปวีณา (marcom@) ticks / unticks the "ตรวจแล้วโดยปวีณา" review box. */
+  async setReviewed(user: JwtUser, id: number, reviewed: boolean) {
+    const marcomId = await this.getMarcomId();
+    if (!(user.role === 'admin' || (marcomId != null && user.id === marcomId)))
+      throw new ForbiddenException('เฉพาะ นางสาวปวีณา ฤทธยานนท์ เท่านั้นที่ตรวจได้');
+    const memo = await this.prisma.memo.findUnique({ where: { id }, select: { createdBy: true } });
+    if (!memo) throw new NotFoundException('Memo not found');
+    const mdCreators = await this.getMdDirectCreatorIds();
+    if (mdCreators.includes(memo.createdBy))
+      throw new BadRequestException('เมโมที่ส่งอนุมัติไปที่ MD ไม่ต้องตรวจ');
+    const updated = await this.prisma.memo.update({
+      where: { id },
+      data: { reviewedByMarcom: reviewed, reviewedByMarcomAt: reviewed ? new Date() : null } as any,
+      include: INCLUDE,
+    });
+    await this.audit(id, user.id, reviewed ? 'reviewed_by_marcom' : 'unreviewed_by_marcom',
+      reviewed ? 'ตรวจแล้วโดย นางสาวปวีณา ฤทธยานนท์' : 'ยกเลิกการตรวจ');
+    return this.shape(updated);
+  }
+
+  /**
+   * Approve several memos at once. Each memo is approved only if this user may
+   * approve it at its current step (same rules as a single approve); the rest are
+   * skipped. Returns the ids approved and the ids skipped.
+   */
+  async bulkApprove(user: JwtUser, ids: number[], comment?: string) {
+    const unique = Array.from(new Set((ids || []).map(Number).filter((n) => Number.isFinite(n))));
+    const approved: number[] = []; const skipped: number[] = [];
+    for (const id of unique) {
+      try { await this.approve(user, id, comment); approved.push(id); }
+      catch { skipped.push(id); }
+    }
+    return { approved, skipped };
   }
 
   /**
