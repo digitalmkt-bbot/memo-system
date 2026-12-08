@@ -61,6 +61,8 @@ export const api = {
   approvers: () => http.get('/memos/approvers').then((r) => r.data),
   submitMemo: (id: number, approverId?: number) => http.post(`/memos/${id}/submit`, { approverId }).then((r) => r.data),
   approveMemo: (id: number, comment?: string, next?: string, excludedItemIds?: number[]) => http.post(`/memos/${id}/approve`, { comment, next, excludedItemIds }).then((r) => r.data),
+  bulkApprove: (ids: number[], comment?: string) => http.post(`/memos/bulk-approve`, { ids, comment }).then((r) => r.data),
+  reviewMemo: (id: number, reviewed: boolean) => http.post(`/memos/${id}/review`, { reviewed }).then((r) => r.data),
   rejectMemo: (id: number, comment: string) => http.post(`/memos/${id}/reject`, { comment }).then((r) => r.data),
   holdMemo: (id: number, comment?: string) => http.post(`/memos/${id}/hold`, { comment }).then((r) => r.data),
   forwardMemo: (id: number, recipients: string[]) => http.post(`/memos/${id}/forward`, { recipients }).then((r) => r.data),
