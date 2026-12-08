@@ -117,6 +117,8 @@ model Memo {
   expenseDate       DateTime?  @db.Date @map("expense_date")
   backdated         Boolean    @default(false) @map("backdated")
   backdateReason    String?    @map("backdate_reason")
+  reviewedByMarcom   Boolean   @default(false) @map("reviewed_by_marcom")   // "ตรวจแล้วโดย นางสาวปวีณา ฤทธยานนท์"
+  reviewedByMarcomAt DateTime? @map("reviewed_by_marcom_at")
   reminderCount     Int        @default(0) @map("reminder_count")
   lastReminderAt    DateTime?  @map("last_reminder_at")
   escalatedAt       DateTime?  @map("escalated_at")
