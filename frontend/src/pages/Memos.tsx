@@ -21,6 +21,9 @@ export function Memos() {
   const [q, setQ] = useState('');
   const [rows, setRows] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  // Bulk approval: tick several pending memos in the inbox and approve them at once.
+  const [sel, setSel] = useState<number[]>([]);
+  const [bulkBusy, setBulkBusy] = useState(false);
   const [companies, setCompanies] = useState<any[]>([]);
   const [companyId, setCompanyId] = useState('');
   // Client-side filters: by status, and by created-date range.
@@ -48,10 +51,27 @@ export function Memos() {
 
   const load = () => {
     setLoading(true);
+    setSel([]);
     const params: Record<string, string> = box === 'all' ? {} : { box };
     if (q) params.q = q;
     if (companyId) params.companyId = companyId;
     api.memos(params).then(setRows).catch(() => setRows([])).finally(() => setLoading(false));
+  };
+
+  // Multi-select is only offered in the inbox (memos awaiting this user's approval).
+  const showSelect = box === 'inbox';
+  const toggleSel = (e: any, mid: number) => { e.stopPropagation(); setSel((xs) => xs.includes(mid) ? xs.filter((x) => x !== mid) : [...xs, mid]); };
+  const toggleAll = () => { const ids = filtered.map((m) => m.id); setSel((xs) => xs.length === ids.length ? [] : ids); };
+  const bulkApprove = async () => {
+    if (!sel.length) return;
+    if (!window.confirm(lang === 'th' ? `อนุมัติ ${sel.length} รายการที่เลือก?` : `Approve ${sel.length} selected?`)) return;
+    setBulkBusy(true);
+    try {
+      const r = await api.bulkApprove(sel);
+      const ok = r?.approved?.length ?? 0; const skip = r?.skipped?.length ?? 0;
+      alert(lang === 'th' ? `อนุมัติแล้ว ${ok} รายการ${skip ? ` (ข้าม ${skip} รายการที่อนุมัติไม่ได้)` : ''}` : `Approved ${ok}${skip ? `, skipped ${skip}` : ''}`);
+      load();
+    } catch (e: any) { alert(e?.response?.data?.message || e.message); } finally { setBulkBusy(false); }
   };
   useEffect(() => { if (canFilterCompany) api.companies().then(setCompanies).catch(() => {}); }, [canFilterCompany]);
   useEffect(() => { load(); }, [box, companyId]);
@@ -113,12 +133,23 @@ export function Memos() {
         <span className="text-[12px] text-slate-400">{lang === 'th' ? `พบ ${filtered.length} รายการ` : `${filtered.length} memos`}</span>
       </div>
 
+      {showSelect && (
+        <div className="flex items-center gap-3 mb-3">
+          <button className="btn btn-primary !py-1.5 text-[13px] disabled:opacity-50" disabled={!sel.length || bulkBusy} onClick={bulkApprove}>
+            {bulkBusy ? (lang === 'th' ? 'กำลังอนุมัติ…' : 'Approving…') : (lang === 'th' ? `อนุมัติที่เลือก (${sel.length})` : `Approve selected (${sel.length})`)}
+          </button>
+          {sel.length > 0 && <button className="btn btn-ghost !py-1.5 text-[13px]" onClick={() => setSel([])}>{lang === 'th' ? 'ล้างที่เลือก' : 'Clear'}</button>}
+          <span className="text-[12px] text-slate-400">{lang === 'th' ? 'เลือกหลายรายการเพื่ออนุมัติพร้อมกัน' : 'Select multiple to approve at once'}</span>
+        </div>
+      )}
+
       <div className="card overflow-x-auto">
         {loading ? <div className="p-10 text-center text-gray-400">{t('common.loading')}</div> :
           filtered.length === 0 ? <div className="p-10 text-center text-gray-400">{t('memos.noMemos')}</div> : (
             <table className="w-full min-w-[780px]">
               <thead>
                 <tr className="bg-sand text-slate-500 text-[11px] uppercase tracking-wide">
+                  {showSelect && <th className="px-3 py-3 w-9"><input type="checkbox" aria-label="select all" checked={filtered.length > 0 && sel.length === filtered.length} onChange={toggleAll} className="w-4 h-4 accent-emerald-600" /></th>}
                   <th className="text-left px-4 py-3">{t('memos.colNo')}</th>
                   <th className="text-left px-4 py-3">{t('memos.colSubject')}</th>
                   <th className="text-left px-4 py-3">{t('memos.colCompanyDept')}</th>
@@ -131,6 +162,7 @@ export function Memos() {
                 {filtered.map((m) => (
                   <tr key={m.id} onClick={() => nav(`/memos/view/${m.id}`, { state: { queue: filtered.map((r) => r.id), box } })}
                     className="border-t border-slate-200/70 hover:bg-ocean-light cursor-pointer">
+                    {showSelect && <td className="px-3 py-3" onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label="select" checked={sel.includes(m.id)} onChange={(e) => toggleSel(e, m.id)} className="w-4 h-4 accent-emerald-600" /></td>}
                     <td className="px-4 py-3 text-[12px] text-gray-500 whitespace-nowrap">{m.memoNo || '—'}</td>
                     <td className="px-4 py-3 text-[13.5px]">{m.subject}</td>
                     <td className="px-4 py-3 text-[12.5px] text-gray-500">{m.companyCode}/{m.deptCode}</td>

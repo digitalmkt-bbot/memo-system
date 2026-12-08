@@ -123,7 +123,11 @@ export function MemoView() {
   }, [data]);
   if (!data) return <div className="card p-6">{t('common.loading')}</div>;
 
-  const { memo, approvals, canApprove } = data;
+  const { memo, approvals, canApprove, canReview } = data;
+  const toggleReview = async () => {
+    try { await api.reviewMemo(mid, !memo.reviewedByMarcom); await load(); }
+    catch (e: any) { alert(e?.response?.data?.message || e.message); }
+  };
   // Browsing queue passed from the list: lets the approver jump to the next/prev
   // memo without going back, and lets "Back" return to the SAME mailbox.
   const navState = (location.state as any) || {};
@@ -659,6 +663,26 @@ export function MemoView() {
             <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4">
               <div className="flex items-center gap-2 text-amber-700 font-bold text-[13.5px]">✏️ {lang === 'th' ? 'หมายเหตุการแก้ไขล่าสุด' : 'Latest edit note'}</div>
               <p className="text-[12.5px] text-amber-800 mt-1">{memo.editNote}</p>
+            </div>
+          )}
+
+          {memo.reviewEligible && (canReview || memo.reviewedByMarcom) && (
+            <div className="mt-5 rounded-xl border border-sky-200 bg-sky-50 p-4">
+              {canReview ? (
+                <label className="flex items-center gap-3 cursor-pointer select-none">
+                  <input type="checkbox" checked={!!memo.reviewedByMarcom} onChange={toggleReview} className="w-5 h-5 accent-sky-600" />
+                  <span className="text-[13.5px] font-bold text-sky-800">
+                    ✅ {lang === 'th' ? 'ตรวจแล้วโดย นางสาวปวีณา ฤทธยานนท์' : 'Reviewed by Paweena Ritthayanon'}
+                  </span>
+                </label>
+              ) : (
+                <div className="flex items-center gap-2 text-sky-800 font-bold text-[13.5px]">
+                  ✅ {lang === 'th' ? 'ตรวจแล้วโดย นางสาวปวีณา ฤทธยานนท์' : 'Reviewed by Paweena Ritthayanon'}
+                </div>
+              )}
+              {memo.reviewedByMarcom && memo.reviewedByMarcomAt && (
+                <p className="text-[11.5px] text-sky-600 mt-1 ml-8">{fmtDate(memo.reviewedByMarcomAt, lang)}</p>
+              )}
             </div>
           )}
 
