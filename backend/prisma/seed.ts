@@ -565,7 +565,7 @@ async function main() {
   //     to the Owner. Re-route each creator's still-pending memos (not yet approved/
   //     rejected) to 'pending_executive' with the Owner as the current approver.
   {
-    const DIRECT_OWNER_EMAILS = ['contentcreator@loveandaman.com'];
+    const DIRECT_OWNER_EMAILS = ['contentcreator@loveandaman.com', 'marcom@loveandaman.com', 'pakorn@loveandaman.com'];
     const owner = await prisma.user.findFirst({ where: { role: 'owner' as any, active: true }, orderBy: { id: 'asc' }, select: { id: true } });
     for (const email of DIRECT_OWNER_EMAILS) {
       const creator = await prisma.user.findUnique({ where: { email }, select: { id: true } });
@@ -594,7 +594,7 @@ async function main() {
   //     still sitting there back to his first approver (manager) at pending_manager.
   {
     const creator = await prisma.user.findUnique({ where: { email: 'pakorn@loveandaman.com' }, select: { id: true, managerId: true } });
-    if (creator?.managerId) {
+    if (false /* superseded: pakorn is now direct-to-Owner (step 25) */ && creator?.managerId) {
       const pending = await prisma.memo.findMany({
         where: { createdBy: creator.id, status: 'pending_executive' as any },
         select: { id: true },
