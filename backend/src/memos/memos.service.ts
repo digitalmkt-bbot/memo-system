@@ -458,20 +458,27 @@ export class MemosService {
       // MD — at the approve() step (see HR_APPROVAL_CATS).
       let approver: number | null = null;
       let firstStatus: 'pending_manager' | 'pending_hrmd' | 'pending_executive' = 'pending_manager';
-      const creator = await tx.user.findUnique({ where: { id: user.id }, select: { email: true, managerId: true } });
-      // Special routing: these creators' memos skip the department head / HR / MD
-      // chain and go STRAIGHT to the Owner for final sign-off.
-      const DIRECT_OWNER_EMAILS = ['contentcreator@loveandaman.com', 'marcom@loveandaman.com', 'pakorn@loveandaman.com'];
+      const creator = await tx.user.findUnique({ where: { id: user.id }, select: { email: true, managerId: true, role: true } });
       // These creators' memos skip the department head and go STRAIGHT to the MD for
-      // direct approval (MD's sign-off finalizes).
+      // direct approval (MD's sign-off finalizes). Checked FIRST so an MD-signed
+      // department head is NOT swept into the Owner rule below.
       const DIRECT_MD_EMAILS = ['digital.mkt@loveandaman.com', 'asst_marcom@loveandaman.com', 'bd@loveandaman.com'];
+      // Explicit extras that go STRAIGHT to the Owner even though they are not a
+      // department head (e.g. the content creator is 'staff', pakorn is the SA head).
+      const DIRECT_OWNER_EMAILS = ['contentcreator@loveandaman.com', 'pakorn@loveandaman.com'];
       const emailLc = (creator?.email || '').toLowerCase();
-      if (DIRECT_OWNER_EMAILS.includes(emailLc)) {
-        const owner = await tx.user.findFirst({ where: { role: 'owner', active: true }, orderBy: { id: 'asc' }, select: { id: true } });
-        if (owner && owner.id !== user.id) { approver = owner.id; firstStatus = 'pending_executive'; }
-      } else if (DIRECT_MD_EMAILS.includes(emailLc)) {
+      // Department heads (role 'manager') have the Owner as their approver — their memos
+      // skip the whole department-head / HR / MD chain and go straight to the Owner —
+      // except the few MD-signed ones above, which keep their existing route.
+      const ownerDirect =
+        DIRECT_OWNER_EMAILS.includes(emailLc) ||
+        (creator?.role === 'manager' && !DIRECT_MD_EMAILS.includes(emailLc));
+      if (DIRECT_MD_EMAILS.includes(emailLc)) {
         const md = await tx.user.findFirst({ where: { role: 'md', active: true }, orderBy: { id: 'asc' }, select: { id: true } });
         if (md && md.id !== user.id) { approver = md.id; firstStatus = 'pending_manager'; }
+      } else if (ownerDirect) {
+        const owner = await tx.user.findFirst({ where: { role: 'owner', active: true }, orderBy: { id: 'asc' }, select: { id: true } });
+        if (owner && owner.id !== user.id) { approver = owner.id; firstStatus = 'pending_executive'; }
       }
       if (!approver && creator?.managerId && creator.managerId !== user.id) {
         const m = await tx.user.findFirst({ where: { id: creator.managerId, active: true }, select: { id: true } });
