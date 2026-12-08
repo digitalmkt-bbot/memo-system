@@ -561,30 +561,42 @@ async function main() {
     }
   }
 
-  // 25) Direct-to-Owner routing retrofit: memos created by these users now go straight
-  //     to the Owner. Re-route each creator's still-pending memos (not yet approved/
-  //     rejected) to 'pending_executive' with the Owner as the current approver.
+  // 25) Direct-to-Owner routing retrofit: every DEPARTMENT HEAD (role 'manager') now has
+  //     the Owner as their approver, except the few whose memos the MD signs off
+  //     (DIRECT_MD_EMAILS). Plus a couple of explicit non-head extras. Re-route each
+  //     such creator's still-pending memos (pending_manager / hrmd / fc) to
+  //     'pending_executive' with the Owner as the current approver.
   {
-    const DIRECT_OWNER_EMAILS = ['contentcreator@loveandaman.com', 'marcom@loveandaman.com', 'pakorn@loveandaman.com'];
+    const DIRECT_MD_EMAILS = ['digital.mkt@loveandaman.com', 'asst_marcom@loveandaman.com', 'bd@loveandaman.com'];
+    const EXPLICIT_OWNER_EMAILS = ['contentcreator@loveandaman.com', 'pakorn@loveandaman.com'];
     const owner = await prisma.user.findFirst({ where: { role: 'owner' as any, active: true }, orderBy: { id: 'asc' }, select: { id: true } });
-    for (const email of DIRECT_OWNER_EMAILS) {
-      const creator = await prisma.user.findUnique({ where: { email }, select: { id: true } });
-      if (!creator) { console.warn(`seed 25: ${email} not found — skipped`); continue; }
-      if (!owner) break;
-      const pending = await prisma.memo.findMany({
-        where: {
-          createdBy: creator.id,
-          status: { in: ['pending_manager', 'pending_hrmd', 'pending_fc'] as any },
-        },
-        select: { id: true },
+    if (owner) {
+      const heads = await prisma.user.findMany({
+        where: { role: 'manager' as any, email: { notIn: DIRECT_MD_EMAILS } },
+        select: { id: true, email: true },
       });
-      const ids = pending.map((m) => m.id);
-      if (ids.length) {
-        await prisma.memo.updateMany({
-          where: { id: { in: ids } },
-          data: { status: 'pending_executive' as any, currentApproverId: owner.id, reminderCount: 0, lastReminderAt: null, escalatedAt: null },
+      const extras = await prisma.user.findMany({
+        where: { email: { in: EXPLICIT_OWNER_EMAILS } },
+        select: { id: true, email: true },
+      });
+      const seen = new Set<number>();
+      const creators = [...heads, ...extras].filter((c) => (seen.has(c.id) ? false : (seen.add(c.id), true)));
+      for (const creator of creators) {
+        const pending = await prisma.memo.findMany({
+          where: {
+            createdBy: creator.id,
+            status: { in: ['pending_manager', 'pending_hrmd', 'pending_fc'] as any },
+          },
+          select: { id: true },
         });
-        console.log(`Re-routed ${ids.length} pending memo(s) from ${email} straight to the Owner`);
+        const ids = pending.map((m) => m.id);
+        if (ids.length) {
+          await prisma.memo.updateMany({
+            where: { id: { in: ids } },
+            data: { status: 'pending_executive' as any, currentApproverId: owner.id, reminderCount: 0, lastReminderAt: null, escalatedAt: null },
+          });
+          console.log(`Re-routed ${ids.length} pending memo(s) from ${creator.email} straight to the Owner`);
+        }
       }
     }
   }
