@@ -50,6 +50,15 @@ export class ForwardDto {
   @IsArray() recipients: string[];
 }
 
+export class ReviewDto {
+  @IsBoolean() reviewed: boolean;
+}
+
+export class BulkApproveDto {
+  @IsArray() ids: number[];
+  @IsOptional() @IsString() comment?: string;
+}
+
 export class SettleDto {
   @IsOptional() @IsNumber() actualAmount?: number;
   @IsOptional() @IsArray() actualItems?: any[];
