@@ -589,26 +589,7 @@ async function main() {
     }
   }
 
-  // 26) Revert pakorn@loveandaman.com back to the normal approval flow: his memos
-  //     were previously routed straight to the Owner (pending_executive). Move any
-  //     still sitting there back to his first approver (manager) at pending_manager.
-  {
-    const creator = await prisma.user.findUnique({ where: { email: 'pakorn@loveandaman.com' }, select: { id: true, managerId: true } });
-    if (false /* superseded: pakorn is now direct-to-Owner (step 25) */ && creator?.managerId) {
-      const pending = await prisma.memo.findMany({
-        where: { createdBy: creator.id, status: 'pending_executive' as any },
-        select: { id: true },
-      });
-      const ids = pending.map((m) => m.id);
-      if (ids.length) {
-        await prisma.memo.updateMany({
-          where: { id: { in: ids } },
-          data: { status: 'pending_manager' as any, currentApproverId: creator.managerId, reminderCount: 0, lastReminderAt: null, escalatedAt: null },
-        });
-        console.log(`Reverted ${ids.length} pending memo(s) of pakorn@loveandaman.com back to the first approver (manager)`);
-      }
-    }
-  }
+  // 26) SUPERSEDED - removed. pakorn@ is now a direct-to-Owner creator (step 25 + submit()); his memos stay at the Owner (old revert-to-manager logic deleted).
 
   // 27) One-off fix: memo No.LOVE-MKT-2026-11-021 was already approved by the MD —
   //     finalize it (approved) with the MD signature so the creator can close it.
