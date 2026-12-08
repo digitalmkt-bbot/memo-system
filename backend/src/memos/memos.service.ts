@@ -461,7 +461,7 @@ export class MemosService {
       const creator = await tx.user.findUnique({ where: { id: user.id }, select: { email: true, managerId: true } });
       // Special routing: these creators' memos skip the department head / HR / MD
       // chain and go STRAIGHT to the Owner for final sign-off.
-      const DIRECT_OWNER_EMAILS = ['contentcreator@loveandaman.com'];
+      const DIRECT_OWNER_EMAILS = ['contentcreator@loveandaman.com', 'marcom@loveandaman.com', 'pakorn@loveandaman.com'];
       // These creators' memos skip the department head and go STRAIGHT to the MD for
       // direct approval (MD's sign-off finalizes).
       const DIRECT_MD_EMAILS = ['digital.mkt@loveandaman.com', 'asst_marcom@loveandaman.com', 'bd@loveandaman.com'];
