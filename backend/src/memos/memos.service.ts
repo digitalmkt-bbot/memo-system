@@ -375,7 +375,13 @@ export class MemosService {
   async update(user: JwtUser, id: number, dto: UpdateMemoDto) {
     const memo = await this.prisma.memo.findUnique({ where: { id } });
     if (!memo) throw new NotFoundException('Memo not found');
-    if (memo.createdBy !== user.id) throw new ForbiddenException('Not owner');
+    // The creator may edit. The CURRENT approver (e.g. the department head a memo is
+    // waiting on) may also edit the details the department requested — in place — and
+    // then approve, without the memo bouncing back to a draft.
+    const isCreator = memo.createdBy === user.id;
+    const isApproverEdit = !isCreator && memo.currentApproverId === user.id &&
+      ['pending_manager', 'pending_hrmd', 'pending_fc', 'pending_executive'].includes(memo.status);
+    if (!isCreator && !isApproverEdit) throw new ForbiddenException('เฉพาะผู้สร้าง หรือผู้อนุมัติที่กำลังตรวจอยู่เท่านั้นที่แก้ไขได้');
     // Editable while a draft, at ANY pending approval step (incl. after the dept
     // head has approved and it is waiting for HR/MD), and after final approval —
     // INCLUDING after it has been closed (ส่งปิดงาน). Editing a memo that is still
@@ -410,7 +416,10 @@ export class MemosService {
         resetToDraft = true;
       }
     } else if (memo.status !== 'draft') {
-      resetToDraft = true;
+      // A pending memo edited by the CREATOR goes back to draft to re-enter approval.
+      // The current APPROVER, though, edits it IN PLACE — it stays at their step so
+      // they can correct the details and approve in one go.
+      if (!isApproverEdit) resetToDraft = true;
     }
     if (resetToDraft) {
       await this.prisma.approval.deleteMany({ where: { memoId: id } });
@@ -439,7 +448,10 @@ export class MemosService {
       },
       include: INCLUDE,
     });
-    await this.audit(id, user.id, 'edited', resetToDraft ? `แก้ไข (ยอดเพิ่ม) — ต้องส่งอนุมัติใหม่${editNote ? ' · ' + editNote : ''}` : (editNote ? `แก้ไข (ยอดเท่าเดิม/ลด) · ${editNote}` : 'Draft updated'));
+    await this.audit(id, user.id, isApproverEdit ? 'edited_by_approver' : 'edited',
+      resetToDraft ? `แก้ไข (ยอดเพิ่ม) — ต้องส่งอนุมัติใหม่${editNote ? ' · ' + editNote : ''}`
+        : isApproverEdit ? `ผู้อนุมัติแก้ไขรายละเอียดที่แผนกขอมา${editNote ? ' · ' + editNote : ''}`
+        : (editNote ? `แก้ไข (ยอดเท่าเดิม/ลด) · ${editNote}` : 'Draft updated'));
     return this.shape(updated);
   }
 
@@ -507,8 +519,10 @@ export class MemosService {
       // department head is NOT swept into the Owner rule below.
       const DIRECT_MD_EMAILS = ['digital.mkt@loveandaman.com', 'asst_marcom@loveandaman.com', 'bd@loveandaman.com'];
       // Explicit extras that go STRAIGHT to the Owner even though they are not a
-      // department head (e.g. the content creator is 'staff', pakorn is the SA head).
-      const DIRECT_OWNER_EMAILS = ['contentcreator@loveandaman.com', 'pakorn@loveandaman.com'];
+      // department head (pakorn is the SA head).
+      const DIRECT_OWNER_EMAILS = ['pakorn@loveandaman.com'];
+      // The content creator (แผนก Content) is approved by นางสาวปวีณา (marcom@), not the Owner.
+      const CONTENT_CREATOR_EMAIL = 'contentcreator@loveandaman.com';
       const emailLc = (creator?.email || '').toLowerCase();
       // Department heads (role 'manager') have the Owner as their approver — their memos
       // skip the whole department-head / HR / MD chain and go straight to the Owner —
@@ -516,7 +530,10 @@ export class MemosService {
       const ownerDirect =
         DIRECT_OWNER_EMAILS.includes(emailLc) ||
         (creator?.role === 'manager' && !DIRECT_MD_EMAILS.includes(emailLc));
-      if (DIRECT_MD_EMAILS.includes(emailLc)) {
+      if (emailLc === CONTENT_CREATOR_EMAIL) {
+        const marcom = await tx.user.findFirst({ where: { email: this.MARCOM_EMAIL, active: true }, orderBy: { id: 'asc' }, select: { id: true } });
+        if (marcom && marcom.id !== user.id) { approver = marcom.id; firstStatus = 'pending_manager'; }
+      } else if (DIRECT_MD_EMAILS.includes(emailLc)) {
         const md = await tx.user.findFirst({ where: { role: 'md', active: true }, orderBy: { id: 'asc' }, select: { id: true } });
         if (md && md.id !== user.id) { approver = md.id; firstStatus = 'pending_manager'; }
       } else if (ownerDirect) {
