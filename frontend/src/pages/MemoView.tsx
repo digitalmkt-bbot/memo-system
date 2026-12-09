@@ -33,7 +33,6 @@ export function MemoView() {
   const [itemUploading, setItemUploading] = useState<number | null>(null);
   const [modal, setModal] = useState<'approve' | 'reject' | 'hold' | null>(null);
   const [comment, setComment] = useState('');
-  const [nextRole, setNextRole] = useState<string>('hrm');
   const [preview, setPreview] = useState<{ url: string; mime: string; name: string; heic?: boolean; loading?: boolean } | null>(null);
   const [fwd, setFwd] = useState(false);
   const [recips, setRecips] = useState<string[]>([]);
@@ -164,7 +163,6 @@ export function MemoView() {
   const netTotal = memo.totalAmount ?? Math.max(0, subtotal - memoDiscount);
   const vatAmount = memo.vatAmount ?? (memo.vat ? netTotal * 0.07 : 0);
   const grandTotal = memo.grandTotal ?? (netTotal + vatAmount);
-  const isSmall = netTotal <= 1000; // ≤ 1,000: skip MD (manager finalizes or forwards to HRM)
   const isCreator = memo.createdBy === user?.id;
   // Per-item approval: MD/Owner, at the final (executive) step, on a memo with >1 line.
   // MD/Owner are top authority and finalize at ANY step, so per-item selection is
@@ -286,7 +284,7 @@ export function MemoView() {
 
   const act = async () => {
     try {
-      if (modal === 'approve') await api.approveMemo(mid, comment, memo.status === 'pending_manager' ? nextRole : undefined, canItemSelect ? exclSel : undefined);
+      if (modal === 'approve') await api.approveMemo(mid, comment, undefined, canItemSelect ? exclSel : undefined);
       else if (modal === 'reject') { if (!comment.trim()) return alert(t('view.reasonRequired')); await api.rejectMemo(mid, comment); }
       else if (modal === 'hold') await api.holdMemo(mid, comment);
       setModal(null); setComment(''); setExclSel([]); load();
@@ -898,11 +896,6 @@ export function MemoView() {
           <div className="bg-white rounded-2xl p-6 w-full max-w-md" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-lg font-bold">{modal === 'approve' ? t('view.confirmApprove') : modal === 'hold' ? t('view.confirmHold') : t('view.confirmReject')}</h3>
             <p className="text-gray-500 text-[13px] mt-1">{modal === 'reject' ? t('view.provideReason') : t('view.addComment')}</p>
-            {modal === 'approve' && memo.status === 'pending_manager' && !isSmall && user?.role !== 'hrm' && user?.role !== 'md' && (
-              <div className="mt-3 text-[12.5px] text-slate-500 bg-sand rounded-lg px-3 py-2">
-                {lang === 'th' ? 'ยอด > 1,000 → เมื่ออนุมัติจะส่งต่อให้กรรมการผู้จัดการ (MD) อัตโนมัติ' : 'Over 1,000 → forwards to the MD automatically on approval.'}
-              </div>
-            )}
             <textarea className="input min-h-[90px] mt-2.5" value={comment} onChange={(e) => setComment(e.target.value)} />
             <div className="flex gap-2.5 justify-end mt-4">
               <button className="btn btn-ghost" onClick={() => setModal(null)}>{t('common.cancel')}</button>
