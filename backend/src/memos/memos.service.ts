@@ -147,8 +147,6 @@ export class MemosService {
     const net = items.reduce((s: number, it: any) => s + Math.max(0, (Number(it.qty) || 0) * (Number(it.unitPrice) || 0) - (Number(it.discount) || 0)), 0);
     return Math.max(0, net - (Number(memo?.discount) || 0));
   }
-  // Memos with total ≤ this amount skip the MD approver entirely.
-  private readonly SMALL_MAX = 1000;
   // HR-approval categories: after the department head approves, these go to HR
   // (ฝ่ายบุคคล) who finalizes — they never route to the MD, regardless of amount.
   private readonly HR_APPROVAL_CATS = ['salary', 'allowance', 'fuel', 'island'];
