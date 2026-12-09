@@ -18,7 +18,7 @@ const lineNet = (r: MemoItemRow) => Math.max(0, (Number(r.qty) || 0) * (Number(r
 const lineTax = (r: MemoItemRow) => lineNet(r) * ((Number(r.taxRate) || 0) / 100);
 const lineTotal = (r: MemoItemRow) => lineNet(r) + lineTax(r);
 const UNITS = ['ชิ้น', 'กล่อง', 'ชุด', 'แพ็ค', 'ม้วน', 'ลิตร', 'กิโลกรัม', 'เดือน', 'ครั้ง', 'รายการ'];
-const CATS: [string, string][] = [['general', 'catGeneral'], ['budget', 'catBudget'], ['advance', 'catAdvance'], ['procurement', 'catProcurement'], ['salary', 'catSalary'], ['allowance', 'catAllowance'], ['fuel', 'catFuel'], ['island', 'catIsland'], ['info', 'catInfo'], ['other', 'catOther']];
+const CATS: [string, string][] = [['budget', 'catBudget'], ['advance', 'catAdvance'], ['procurement', 'catProcurement'], ['salary', 'catSalary'], ['allowance', 'catAllowance'], ['fuel', 'catFuel'], ['island', 'catIsland'], ['info', 'catInfo'], ['other', 'catOther']];
 const HR_CATS = ['salary', 'allowance', 'fuel', 'island'];
 const STEPS: [string, string][] = [['create', 'steps.create'], ['pending_manager', 'steps.manager'], ['pending_hrmd', 'steps.hrmd'], ['pending_fc', 'steps.fc'], ['approved', 'steps.done']];
 
@@ -38,7 +38,7 @@ export function MemoForm({ initial, memoId, status }: { initial?: (Partial<MemoF
   // net total of the memo BEFORE this edit (for comparing increase/decrease)
   const oldNet = Math.max(0, (initial?.items || []).reduce((s: number, it: any) => s + Math.max(0, (Number(it.qty) || 0) * (Number(it.unitPrice) || 0) - (Number(it.discount) || 0)), 0) - (Number(initial?.discount) || 0));
   const isEditingApproved = !!memoId && status === 'approved';
-  const [category, setCategory] = useState<string>(initial?.category || 'general');
+  const [category, setCategory] = useState<string>(initial?.category || '');
   const [categoryNote, setCategoryNote] = useState<string>(initial?.categoryNote || '');
   const [neededDate, setNeededDate] = useState<string>(initial?.neededDate || '');
   const [expenseDate, setExpenseDate] = useState<string>((initial as any)?.expenseDate ? String((initial as any).expenseDate).slice(0, 10) : '');
@@ -229,6 +229,7 @@ export function MemoForm({ initial, memoId, status }: { initial?: (Partial<MemoF
               <div>
                 <label className="label">{t('form.category')}</label>
                 <select className="input" value={category} onChange={(e) => setCategory(e.target.value)}>
+                  <option value="">{lang === 'th' ? '— เลือกประเภทเอกสาร —' : '— Select type —'}</option>
                   {CATS.map(([k, lbl]) => <option key={k} value={k}>{t('form.' + lbl)}</option>)}
                 </select>
                 {HR_CATS.includes(category) && (
