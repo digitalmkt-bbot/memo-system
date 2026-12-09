@@ -578,6 +578,10 @@ export class MemosService {
       if (backdated && !((memo as any).backdateReason && String((memo as any).backdateReason).trim())) {
         throw new BadRequestException('BACKDATE_REASON_REQUIRED');
       }
+      // "อื่นๆ" (other) requires the note that spells out the document type.
+      if ((memo as any).category === 'other' && !String((memo as any).categoryNote ?? '').trim()) {
+        throw new BadRequestException('CATEGORY_NOTE_REQUIRED');
+      }
       const data: any = { memoNo, status: firstStatus, currentApproverId: approver, submittedAt: now, backdated };
       const detail = `Assigned ${memoNo}, routed to first approver #${approver}${backdated ? ' (ย้อนหลัง)' : ''}`;
 
