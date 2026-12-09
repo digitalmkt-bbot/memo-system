@@ -123,8 +123,13 @@ export function MemoView() {
   if (!data) return <div className="card p-6">{t('common.loading')}</div>;
 
   const { memo, approvals, canApprove, canReview } = data;
-  const toggleReview = async () => {
-    try { await api.reviewMemo(mid, !memo.reviewedByMarcom); await load(); }
+  const confirmReview = async () => {
+    // Confirm once; once confirmed the review CANNOT be removed.
+    if (memo.reviewedByMarcom) return;
+    if (!window.confirm(lang === 'th'
+      ? 'ยืนยันว่า "ตรวจแล้ว" โดย นางสาวปวีณา ฤทธยานนท์?\n\nเมื่อยืนยันแล้วจะเอาออกไม่ได้'
+      : 'Confirm "reviewed" by Paweena Ritthayanon?\n\nThis cannot be undone.')) return;
+    try { await api.reviewMemo(mid, true); await load(); }
     catch (e: any) { alert(e?.response?.data?.message || e.message); }
   };
   // Browsing queue passed from the list: lets the approver jump to the next/prev
@@ -666,16 +671,18 @@ export function MemoView() {
 
           {memo.reviewEligible && (canReview || memo.reviewedByMarcom) && (
             <div className="mt-5 rounded-xl border border-sky-200 bg-sky-50 p-4">
-              {canReview ? (
+              {canReview && !memo.reviewedByMarcom ? (
                 <label className="flex items-center gap-3 cursor-pointer select-none">
-                  <input type="checkbox" checked={!!memo.reviewedByMarcom} onChange={toggleReview} className="w-5 h-5 accent-sky-600" />
+                  <input type="checkbox" checked={false} onChange={confirmReview} className="w-5 h-5 accent-sky-600" />
                   <span className="text-[13.5px] font-bold text-sky-800">
-                    ✅ {lang === 'th' ? 'ตรวจแล้วโดย นางสาวปวีณา ฤทธยานนท์' : 'Reviewed by Paweena Ritthayanon'}
+                    {lang === 'th' ? 'กดเพื่อยืนยันว่า ตรวจแล้วโดย นางสาวปวีณา ฤทธยานนท์' : 'Confirm: reviewed by Paweena Ritthayanon'}
                   </span>
                 </label>
               ) : (
                 <div className="flex items-center gap-2 text-sky-800 font-bold text-[13.5px]">
+                  <input type="checkbox" checked readOnly disabled className="w-5 h-5 accent-sky-600" />
                   ✅ {lang === 'th' ? 'ตรวจแล้วโดย นางสาวปวีณา ฤทธยานนท์' : 'Reviewed by Paweena Ritthayanon'}
+                  <span className="text-[11px] text-sky-500 font-normal">🔒 {lang === 'th' ? 'ยืนยันแล้ว' : 'confirmed'}</span>
                 </div>
               )}
               {memo.reviewedByMarcom && memo.reviewedByMarcomAt && (
