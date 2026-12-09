@@ -568,7 +568,7 @@ async function main() {
   //     'pending_executive' with the Owner as the current approver.
   {
     const DIRECT_MD_EMAILS = ['digital.mkt@loveandaman.com', 'asst_marcom@loveandaman.com', 'bd@loveandaman.com'];
-    const EXPLICIT_OWNER_EMAILS = ['contentcreator@loveandaman.com', 'pakorn@loveandaman.com'];
+    const EXPLICIT_OWNER_EMAILS = ['pakorn@loveandaman.com'];
     const owner = await prisma.user.findFirst({ where: { role: 'owner' as any, active: true }, orderBy: { id: 'asc' }, select: { id: true } });
     if (owner) {
       const heads = await prisma.user.findMany({
@@ -661,6 +661,32 @@ async function main() {
           });
           console.log(`Moved ${ids.length} pending memo(s) from ${email} straight to the MD`);
         }
+      }
+    }
+  }
+
+  // 30) Content creator (แผนก Content) is now approved by นางสาวปวีณา (marcom@), not the
+  //     Owner. Move contentcreator@'s still-pending memos to pending_manager with ปวีณา
+  //     as the current approver.
+  {
+    const contentCreator = await prisma.user.findUnique({ where: { email: 'contentcreator@loveandaman.com' }, select: { id: true } });
+    const marcom = await prisma.user.findFirst({ where: { email: 'marcom@loveandaman.com', active: true }, orderBy: { id: 'asc' }, select: { id: true } });
+    if (contentCreator && marcom) {
+      const pending = await prisma.memo.findMany({
+        where: {
+          createdBy: contentCreator.id,
+          status: { in: ['pending_manager', 'pending_hrmd', 'pending_fc', 'pending_executive'] as any },
+          OR: [{ status: { not: 'pending_manager' as any } }, { currentApproverId: { not: marcom.id } }],
+        },
+        select: { id: true },
+      });
+      const ids = pending.map((m) => m.id);
+      if (ids.length) {
+        await prisma.memo.updateMany({
+          where: { id: { in: ids } },
+          data: { status: 'pending_manager' as any, currentApproverId: marcom.id, reminderCount: 0, lastReminderAt: null, escalatedAt: null },
+        });
+        console.log(`Moved ${ids.length} pending memo(s) from contentcreator@ to ปวีณา (marcom@)`);
       }
     }
   }
