@@ -700,11 +700,14 @@ export class MemosService {
     const marcomId = await this.getMarcomId();
     if (!(user.role === 'admin' || (marcomId != null && user.id === marcomId)))
       throw new ForbiddenException('เฉพาะ นางสาวปวีณา ฤทธยานนท์ เท่านั้นที่ตรวจได้');
-    const memo = await this.prisma.memo.findUnique({ where: { id }, select: { createdBy: true } });
+    const memo = await this.prisma.memo.findUnique({ where: { id }, select: { createdBy: true, reviewedByMarcom: true } as any });
     if (!memo) throw new NotFoundException('Memo not found');
     const mdCreators = await this.getMdDirectCreatorIds();
     if (mdCreators.includes(memo.createdBy))
       throw new BadRequestException('เมโมที่ส่งอนุมัติไปที่ MD ไม่ต้องตรวจ');
+    // Once confirmed, the review cannot be removed.
+    if ((memo as any).reviewedByMarcom && !reviewed)
+      throw new BadRequestException('ยืนยันการตรวจแล้ว ไม่สามารถเอาออกได้');
     const updated = await this.prisma.memo.update({
       where: { id },
       data: { reviewedByMarcom: reviewed, reviewedByMarcomAt: reviewed ? new Date() : null } as any,
