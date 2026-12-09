@@ -806,6 +806,11 @@ export function MemoView() {
             {isCreator && ['pending_manager', 'pending_hrmd', 'pending_fc', 'pending_executive'].includes(memo.status) && (
               <button className="btn btn-ghost" onClick={() => nav(`/memos/edit/${mid}`)}>{t('view.edit')}</button>
             )}
+            {/* The current approver (e.g. the department head a memo is waiting on) may
+                edit the requested details in place, then approve. */}
+            {!isCreator && memo.currentApproverId === user?.id && ['pending_manager', 'pending_hrmd', 'pending_fc', 'pending_executive'].includes(memo.status) && (
+              <button className="btn btn-ghost" onClick={() => nav(`/memos/edit/${mid}`)}>{lang === 'th' ? 'แก้ไขรายละเอียด' : 'Edit details'}</button>
+            )}
             {memo.memoNo && <button className="btn btn-ghost" onClick={openPdfPreview} disabled={pdfBusy}>{pdfBusy ? (lang === 'th' ? 'กำลังเปิด…' : 'Opening…') : (lang === 'th' ? 'ดูตัวอย่าง PDF' : 'Preview PDF')}</button>}
             {memo.memoNo && <button className="btn btn-ghost" onClick={() => api.openPdf(mid, memo.memoNo).catch((e) => alert(e.message))}>{t('view.downloadPdf')}</button>}
             <button className="btn btn-ghost" onClick={openSubstitute}>{lang === 'th' ? 'ออกใบแทน' : 'Receipt substitute'}</button>
