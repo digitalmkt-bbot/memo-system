@@ -144,6 +144,10 @@ export function MemoForm({ initial, memoId, status }: { initial?: (Partial<MemoF
     } finally { setBusy(false); }
   });
   const submit = handleSubmit(async (v) => {
+    if (category === 'other' && !categoryNote.trim()) {
+      alert(lang === 'th' ? 'กรุณากรอก "หมายเหตุ (ระบุประเภท)" เนื่องจากเลือกประเภทเอกสาร "อื่นๆ"' : 'Please fill the note to specify the "Other" document type.');
+      return;
+    }
     if (isBackdated && !backdateReason.trim()) {
       alert(lang === 'th' ? '🚩 เอกสารย้อนหลัง — กรุณากรอก "เหตุผลความจำเป็นฉุกเฉิน" ก่อนส่ง' : 'Backdated: a reason is required.');
       return;
@@ -168,6 +172,7 @@ export function MemoForm({ initial, memoId, status }: { initial?: (Partial<MemoF
     } catch (e: any) {
       const m = e?.response?.data?.message || e?.message;
       if (m === 'BACKDATE_REASON_REQUIRED') alert(lang === 'th' ? '🚩 เอกสารเบิกย้อนหลัง — กรุณากรอก "เหตุผลความจำเป็น" ในกล่องสีแดง (Red Flag) ก่อนส่งอนุมัติ' : 'Backdated: a reason is required.');
+      else if (m === 'CATEGORY_NOTE_REQUIRED') alert(lang === 'th' ? 'กรุณากรอก "หมายเหตุ (ระบุประเภท)" เนื่องจากเลือกประเภทเอกสาร "อื่นๆ"' : 'Please specify the "Other" document type in the note.');
       else alert(m);
     } finally { setBusy(false); }
   });
@@ -247,8 +252,9 @@ export function MemoForm({ initial, memoId, status }: { initial?: (Partial<MemoF
             </div>
             {category === 'other' && (
               <div>
-                <label className="label">{t('form.categoryNote')}</label>
-                <input className="input" value={categoryNote} onChange={(e) => setCategoryNote(e.target.value)} placeholder={t('form.categoryNotePh')} />
+                <label className="label">{t('form.categoryNote')} <span className="text-rose-500">*</span></label>
+                <input className={'input' + (!categoryNote.trim() ? ' border-rose-300' : '')} value={categoryNote} onChange={(e) => setCategoryNote(e.target.value)} placeholder={t('form.categoryNotePh')} />
+                {!categoryNote.trim() && <p className="text-[11.5px] text-rose-500 mt-1">{lang === 'th' ? 'ต้องระบุประเภทเอกสารก่อนส่งอนุมัติ' : 'Required before submitting.'}</p>}
               </div>
             )}
             {isBackdated && (
