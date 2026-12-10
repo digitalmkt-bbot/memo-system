@@ -571,10 +571,15 @@ async function main() {
     const EXPLICIT_OWNER_EMAILS = ['pakorn@loveandaman.com'];
     const owner = await prisma.user.findFirst({ where: { role: 'owner' as any, active: true }, orderBy: { id: 'asc' }, select: { id: true } });
     if (owner) {
-      const heads = await prisma.user.findMany({
+      const allMgrs = await prisma.user.findMany({
         where: { role: 'manager' as any, email: { notIn: DIRECT_MD_EMAILS } },
-        select: { id: true, email: true },
+        select: { id: true, email: true, managerId: true },
       });
+      const mgrIds = new Set(allMgrs.map((m) => m.id));
+      // A dept head who reports to ANOTHER dept head (role 'manager', e.g. the pier/RSV
+      // heads under นายอานนท์) is approved by that supervisor, not the Owner — step 31
+      // moves those; exclude them here.
+      const heads = allMgrs.filter((m) => !(m.managerId && m.managerId !== m.id && mgrIds.has(m.managerId)));
       const extras = await prisma.user.findMany({
         where: { email: { in: EXPLICIT_OWNER_EMAILS } },
         select: { id: true, email: true },
@@ -687,6 +692,40 @@ async function main() {
           data: { status: 'pending_manager' as any, currentApproverId: marcom.id, reminderCount: 0, lastReminderAt: null, escalatedAt: null },
         });
         console.log(`Moved ${ids.length} pending memo(s) from contentcreator@ to ปวีณา (marcom@)`);
+      }
+    }
+  }
+
+  // 31) Department heads who report to ANOTHER department head (role 'manager', e.g. the
+  //     pier / RSV heads นฤมน / ทัศน์วรรณ / ปริภัส under นายอานนท์) are approved by that
+  //     supervisor, not the Owner. Move their still-pending memos (including ones that an
+  //     earlier step sent to the Owner) back to the supervisor.
+  {
+    const DIRECT_MD_EMAILS = ['digital.mkt@loveandaman.com', 'asst_marcom@loveandaman.com', 'bd@loveandaman.com'];
+    const DIRECT_OWNER_EMAILS = ['pakorn@loveandaman.com'];
+    const activeMgrs = await prisma.user.findMany({ where: { role: 'manager' as any, active: true }, select: { id: true } });
+    const activeMgrIdSet = new Set(activeMgrs.map((m) => m.id));
+    const mgrs = await prisma.user.findMany({
+      where: { role: 'manager' as any, active: true, email: { notIn: [...DIRECT_MD_EMAILS, ...DIRECT_OWNER_EMAILS] } },
+      select: { id: true, email: true, managerId: true },
+    });
+    for (const m of mgrs) {
+      if (!m.managerId || m.managerId === m.id || !activeMgrIdSet.has(m.managerId)) continue;
+      const pending = await prisma.memo.findMany({
+        where: {
+          createdBy: m.id,
+          status: { in: ['pending_manager', 'pending_hrmd', 'pending_fc', 'pending_executive'] as any },
+          OR: [{ status: { not: 'pending_manager' as any } }, { currentApproverId: { not: m.managerId } }],
+        },
+        select: { id: true },
+      });
+      const ids = pending.map((p) => p.id);
+      if (ids.length) {
+        await prisma.memo.updateMany({
+          where: { id: { in: ids } },
+          data: { status: 'pending_manager' as any, currentApproverId: m.managerId, reminderCount: 0, lastReminderAt: null, escalatedAt: null },
+        });
+        console.log(`Moved ${ids.length} pending memo(s) from ${m.email} to their supervisor (head) #${m.managerId}`);
       }
     }
   }
