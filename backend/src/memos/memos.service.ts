@@ -715,7 +715,7 @@ export class MemosService {
     const marcomId = await this.getMarcomId();
     if (!(user.role === 'admin' || (marcomId != null && user.id === marcomId)))
       throw new ForbiddenException('เฉพาะ นางสาวปวีณา ฤทธยานนท์ เท่านั้นที่ตรวจได้');
-    const memo = await this.prisma.memo.findUnique({ where: { id }, select: { createdBy: true, reviewedByMarcom: true } as any });
+    const memo = await this.prisma.memo.findUnique({ where: { id } });
     if (!memo) throw new NotFoundException('Memo not found');
     const mdCreators = await this.getMdDirectCreatorIds();
     if (mdCreators.includes(memo.createdBy))
