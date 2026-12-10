@@ -535,8 +535,19 @@ export class MemosService {
         const md = await tx.user.findFirst({ where: { role: 'md', active: true }, orderBy: { id: 'asc' }, select: { id: true } });
         if (md && md.id !== user.id) { approver = md.id; firstStatus = 'pending_manager'; }
       } else if (ownerDirect) {
-        const owner = await tx.user.findFirst({ where: { role: 'owner', active: true }, orderBy: { id: 'asc' }, select: { id: true } });
-        if (owner && owner.id !== user.id) { approver = owner.id; firstStatus = 'pending_executive'; }
+        // A department head (role 'manager') whose configured หัวหน้างาน is ANOTHER
+        // department head (also 'manager', e.g. the pier / RSV heads under นายอานนท์)
+        // is approved by that supervisor — not the Owner. Everyone else → Owner.
+        let head: { id: number } | null = null;
+        if (creator?.role === 'manager' && creator.managerId && creator.managerId !== user.id && !DIRECT_OWNER_EMAILS.includes(emailLc)) {
+          head = await tx.user.findFirst({ where: { id: creator.managerId, active: true, role: 'manager' as any }, select: { id: true } });
+        }
+        if (head) {
+          approver = head.id; firstStatus = 'pending_manager';
+        } else {
+          const owner = await tx.user.findFirst({ where: { role: 'owner', active: true }, orderBy: { id: 'asc' }, select: { id: true } });
+          if (owner && owner.id !== user.id) { approver = owner.id; firstStatus = 'pending_executive'; }
+        }
       }
       if (!approver && creator?.managerId && creator.managerId !== user.id) {
         const m = await tx.user.findFirst({ where: { id: creator.managerId, active: true }, select: { id: true } });
