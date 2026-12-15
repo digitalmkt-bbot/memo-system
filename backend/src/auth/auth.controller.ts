@@ -31,8 +31,8 @@ export class AuthController {
   @Post('register')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin')
-  register(@Body() dto: RegisterDto) {
-    return this.auth.register(dto);
+  register(@Req() req: any, @Body() dto: RegisterDto) {
+    return this.auth.register(dto, req.user?.id);
   }
 
   // JWT is stateless; logout is handled client-side by discarding the token.
