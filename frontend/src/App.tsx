@@ -11,6 +11,7 @@ import { MemoView } from './pages/MemoView';
 import { Reports } from './pages/Reports';
 import { Users } from './pages/Users';
 import { Settings } from './pages/Settings';
+import { AuditLog } from './pages/AuditLog';
 
 const I = {
   dashboard: 'M3 10.5 12 3l9 7.5M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5',
@@ -18,6 +19,7 @@ const I = {
   create: 'M12 5v14M5 12h14',
   reports: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
   users: 'M16 19a4 4 0 0 0-8 0M12 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM20 19a3 3 0 0 0-4-2.8M18 11a2.5 2.5 0 0 0 0-5',
+  audit: 'M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2M9 12h6M9 16h4',
   settings: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM19.4 13a7.8 7.8 0 0 0 0-2l1.6-1.2-2-3.4-1.9.8a7.6 7.6 0 0 0-1.7-1l-.3-2H10.9l-.3 2a7.6 7.6 0 0 0-1.7 1l-1.9-.8-2 3.4L4.6 11a7.8 7.8 0 0 0 0 2l-1.6 1.2 2 3.4 1.9-.8a7.6 7.6 0 0 0 1.7 1l.3 2h3.4l.3-2a7.6 7.6 0 0 0 1.7-1l1.9.8 2-3.4Z',
 } as const;
 
@@ -38,6 +40,7 @@ const NAV_MAIN: [string, string, keyof typeof I, string?][] = [
 ];
 const NAV_SUPPORT: [string, string, keyof typeof I, string?][] = [
   ['/users', 'nav.users', 'users', 'admin'],
+  ['/audit', 'nav.audit', 'audit', 'admin'],
   ['/settings', 'nav.settings', 'settings'],
 ];
 
@@ -198,6 +201,7 @@ export function App() {
         <Route path="/reports" element={<Protected><Reports /></Protected>} />
         <Route path="/users" element={<Protected><Users /></Protected>} />
         <Route path="/settings" element={<Protected><Settings /></Protected>} />
+        <Route path="/audit" element={<Protected><AuditLog /></Protected>} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>
     </HashRouter>

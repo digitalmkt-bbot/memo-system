@@ -47,6 +47,7 @@ const TH: Dict = {
     create: 'สร้างใหม่',
     reports: 'รายงาน',
     users: 'ผู้ใช้',
+    audit: 'Audit Log',
     settings: 'ตั้งค่า',
   },
   login: {
@@ -300,6 +301,7 @@ const EN: Dict = {
     create: 'Create',
     reports: 'Reports',
     users: 'Users',
+    audit: 'Audit Log',
     settings: 'Settings',
   },
   login: {
