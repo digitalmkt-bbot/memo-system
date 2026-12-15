@@ -461,13 +461,18 @@ export class MemosService {
     if (memo.createdBy !== user.id && user.role !== 'admin') {
       throw new ForbiddenException('เฉพาะผู้สร้างหรือผู้ดูแลระบบเท่านั้นที่ลบได้');
     }
+    // Keep the memo's audit trail for the admin log: detach it from the memo (so the
+    // delete can't be blocked) and tag each entry with the memo number.
+    const label = memo.memoNo || `ฉบับร่าง #${id}`;
+    const tag = `[${label}] `;
     await this.prisma.$transaction([
       this.prisma.approval.deleteMany({ where: { memoId: id } }),
       this.prisma.memoItem.deleteMany({ where: { memoId: id } }),
       this.prisma.attachment.deleteMany({ where: { memoId: id } }),
-      this.prisma.auditLog.deleteMany({ where: { memoId: id } }),
+      this.prisma.$executeRaw`UPDATE audit_log SET detail = CONCAT(${tag}::text, COALESCE(detail, '')), memo_id = NULL WHERE memo_id = ${id}`,
       this.prisma.memo.delete({ where: { id } }),
     ]);
+    await this.audit(null, user.id, 'memo_deleted', `${label} — ${memo.subject}`);
     return { ok: true };
   }
 
