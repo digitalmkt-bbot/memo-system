@@ -108,7 +108,7 @@ async function main() {
     ['นายอัมพรชัย สุวรรณสุทธิ์', 'GFX', 'graphic@loveandaman.com', 'staff'],
     ['นางสาวจุฑาทิพย์ จรุงจิตร', 'ACC', 'fc@loveandaman.com', 'fc'],
     ['ACCOUNTING & FINANCE STAFF', 'ACC', 'ac@loveandaman.com', 'staff'],
-    ['นางสาวกรรณกนก เต็มสั้น', 'ACC', 'ar@loveandaman.com', 'staff'],
+    ['ทิพวรรณ แก้วไพฑูรย์', 'ACC', 'ar@loveandaman.com', 'staff'],
     ['นางสาวภัทราภรณ์ แว่นพิมาย', 'PUR', 'apm@loveandaman.com', 'manager'],
     ['นางสาวอาทิตยา รัตนบุรีนล', 'PUR', 'adminstorepk@loveandaman.com', 'staff'],
     ['นางสาวนนทิยา เนาว์สุวรรณ', 'MKT', 'digital.mkt@loveandaman.com', 'manager'],
